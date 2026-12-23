@@ -1,0 +1,67 @@
+# Checks on a real iOS Simulator that the tools of the iOS testers work: tap, type, swipe and
+# read the screen, on the demo app, by a script. No model, no secret, only free runner time.
+# Everything it prints and uploads comes from the demo app, which is public.
+# Started by hand: gh workflow run ios-check.yml -f simulator="iPhone SE (3rd generation)"
+name: iOS check
+
+on:
+  workflow_dispatch:
+    inputs:
+      simulator:
+        description: Simulator to check
+        default: iPhone SE (3rd generation)
+      axe:
+        description: Commit of cameroncooke/homebrew-axe to install AXe from (empty = the version the testers use)
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Latest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+      - name: Build the demo app
+        run: bash scripts/build/ios.sh demo-app expo && mkdir -p app && tar xzf app-ios.tgz -C app
+      - name: Tools (AXe, Pillow)
+        env: { AXE_TAP_COMMIT: "${{ inputs.axe }}" }
+        run: |
+          bash scripts/ios/install_axe.sh
+          python3 -m pip install -q --break-system-packages pillow
+      - name: Simulator
+        env:
+          MODEL_NAME: ${{ inputs.simulator }}
+          IOS_MAJOR: 18
+          LOCALE: fr-FR
+        run: |
+          # Software keyboard on screen, like a real phone
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          python3 scripts/ios/create_sim.py "$MODEL_NAME" "$IOS_MAJOR" | tee -a "$GITHUB_ENV" > "$RUNNER_TEMP/sim.env"
+          UDID=$(grep '^UDID=' "$RUNNER_TEMP/sim.env" | cut -d= -f2)
+          xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null
+          d() { xcrun simctl spawn "$UDID" defaults write "$@"; }
+          L="${LOCALE:-en-US}"
+          d -g AppleLanguages -array "$L"; d -g AppleLocale -string "${L/-/_}"
+          # Synthetic key events are US key codes: keep a US QWERTY layout,
+          # otherwise on AZERTY "a" becomes "q" and Cmd+A becomes Cmd+Q (quits the app)
+          d -g AppleKeyboards -array "en_US@sw=QWERTY;hw=US"
+          d com.apple.Preferences KeyboardLastUsed -string "en_US@sw=QWERTY;hw=US"
+          for k in KeyboardAutocapitalization KeyboardAutocorrection KeyboardPrediction KeyboardCheckSpelling; do d com.apple.Preferences $k -bool NO; done
+          # No keyboard tips on first typing ("slide to type"): recent iOS reads com.apple.keyboard.preferences
+          for k in DidShowContinuousPathIntroduction KeyboardDidShowProductivityTutorial DidShowGestureKeyboardIntroduction; do
+            d com.apple.Preferences $k -bool YES; d com.apple.keyboard.preferences $k -bool YES
+          done
+          xcrun simctl shutdown "$UDID" && xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null
+
+      - name: A scripted tester
+        env: { APP_ID: com.example.tinytodo }
+        run: bash scripts/ios/check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ios-check, path: results/check/, retention-days: 7 }
