@@ -111,11 +111,11 @@ class Budget(Folder):
         return done.returncode, done.stdout
 
     def test_the_limit_given_to_claude_code(self):
-        self.assertEqual(self.args(), (0, "--max-budget-usd 3"))
+        self.assertEqual(self.args(), (0, "--max-budget-usd 1"))
         self.assertEqual(self.args(MAX_BUDGET_USD="0.50"), (0, "--max-budget-usd 0.50"))
         self.assertEqual(self.args(MAX_BUDGET_USD="0"), (0, ""))
         self.assertEqual(self.args(APP_ID="com.example.tinytodo"), (0, "--max-budget-usd 0.40"))
-        self.assertEqual(self.args(APP_ID="com.example.tinytodo", MODEL="opus"), (0, "--max-budget-usd 3"))
+        self.assertEqual(self.args(APP_ID="com.example.tinytodo", MODEL="opus"), (0, "--max-budget-usd 1"))
         self.assertNotEqual(self.args(MAX_BUDGET_USD="2 --tools all")[0], 0)
         self.assertNotEqual(self.args(MAX_BUDGET_USD="two")[0], 0)
 

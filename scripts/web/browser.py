@@ -41,6 +41,85 @@ def host_blocked(url, hosts):
     return any(host == h or host.endswith("." + h) for h in (x.lower().rstrip(".") for x in hosts))
 
 
+# ---- Rules of this copy (not in the template) --------------------------------------------
+# The testers stay signed out and send nothing: the browser itself refuses the requests that
+# would create an account, sign in, send a form or a chat message, or change a record, so the
+# rule does not depend on the brief. site_rules.json holds the lists; no file, no rule.
+def load_rules(path=None):
+    path = path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "site_rules.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            rules = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return rules if isinstance(rules, dict) else {}
+
+
+def refused(url, rules):
+    """Why this request is refused by the rules of the run, or "" when it may go."""
+    if not rules:
+        return ""
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https", "ws", "wss"):
+        return ""
+    host, path = (parts.hostname or "").lower().rstrip("."), parts.path or "/"
+    if host_blocked(url, rules.get("refuse_hosts", [])):
+        return "sign-in is off for this run"
+    for entry in rules.get("refuse_paths", []):
+        if host_blocked(url, [entry["host"]]) and path.startswith(entry["prefix"]):
+            return entry.get("why", "off for this run")
+    for entry in rules.get("read_only_hosts", []):
+        if host_blocked(url, [entry["host"]]):
+            name = path.strip("/").split("/")[0]
+            if name in entry.get("refuse", []) or not re.fullmatch(entry["allow"], name):
+                return entry.get("why", "off for this run")
+    for prefix in rules.get("tracker_urls", []):
+        if (host + path).startswith(prefix):
+            return "tracker"
+    return ""
+
+
+# Runs before any script of a page of the site: marks the browser as an internal device.
+INTERNAL_JS = """(() => { try { if (%s.some(h => location.hostname === h || location.hostname.endsWith('.' + h)))
+  localStorage.setItem(%s, '1'); } catch (e) {} })();"""
+
+# Large text, an approximation: phones' browsers have a text-size setting that Playwright does
+# not offer, so every element that holds text gets its own font size multiplied, once.
+TEXT_SCALE_JS = """(() => {
+  const K = %s, DONE = new WeakMap();
+  const holdsText = el => { for (const n of el.childNodes) if (n.nodeType === 3 && n.nodeValue.trim()) return true;
+    return /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(el.tagName); };
+  const scaledAncestor = el => { for (let p = el.parentElement; p; p = p.parentElement) if (DONE.has(p)) return DONE.get(p); return 0; };
+  const grow = root => {
+    const els = [];
+    if (root.nodeType === 1) els.push(root);
+    if (root.querySelectorAll) els.push(...root.querySelectorAll('*'));
+    const todo = [];
+    for (const el of els) {
+      if (DONE.has(el) || !holdsText(el) || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(el.tagName)) continue;
+      const size = parseFloat(getComputedStyle(el).fontSize);
+      if (!size) continue;
+      const up = scaledAncestor(el);
+      todo.push([el, up && Math.abs(up - size) < 0.01 ? size : size * K]);   // inherited from a grown parent: already large
+    }
+    for (const [el, size] of todo) { DONE.set(el, size); el.style.setProperty('font-size', size + 'px', 'important'); }
+  };
+  const start = () => { grow(document.documentElement);
+    new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) grow(n); })
+      .observe(document.documentElement, { childList: true, subtree: true }); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();"""
+
+
+def text_scale(raw):
+    """The TEXT_SCALE setting as a number between 1 and 2, or 0 when unset or not a number."""
+    try:
+        val = float(raw or 0)
+    except (TypeError, ValueError):
+        return 0
+    return val if 1 < val <= 2 else 0
+
+
 def numbers(args):
     """The numbers of a gesture's arguments (positions in CSS pixels)."""
     try:
@@ -98,6 +177,7 @@ class Browser:
         device = dict(pw.devices[env.get("WEB_DEVICE", "iPhone 15")])
         self.engine = device.pop("default_browser_type")
         self.hosts = env.get("BLOCK_HOSTS", "").split()
+        self.rules = load_rules(env.get("SITE_RULES") or None)
         self.home = (urlsplit(env["WEB_URL"]).hostname or "").lower()
         self.events, self.pages, self.blocked_link = {}, [], False
         lat, _, lon = env.get("GEO", "48.8566,2.3522").partition(",")
@@ -109,6 +189,8 @@ class Browser:
             contrast="more" if env.get("INCREASE_CONTRAST") == "true" else "no-preference",
             geolocation={"latitude": float(lat), "longitude": float(lon)},
             permissions=["geolocation"],
+            # this copy: a service worker's own requests pass by the routes below, so none may start
+            service_workers="block",
         )
         if env.get("RECORD_VIDEO") == "true":
             opts.update(
@@ -120,6 +202,16 @@ class Browser:
             blocked = lambda url: host_blocked(url, self.hosts)  # noqa: E731
             self.context.route(blocked, self._block)
             self.context.route_web_socket(blocked, lambda ws: ws.close())
+        if self.rules:
+            why = lambda url: bool(refused(url, self.rules))  # noqa: E731
+            self.context.route(why, self._refuse)
+            self.context.route_web_socket(why, lambda ws: ws.close())
+            mark = self.rules.get("internal_mark")
+            if mark:
+                self.context.add_init_script(INTERNAL_JS % (json.dumps(mark["hosts"]), json.dumps(mark["key"])))
+        scale = text_scale(env.get("TEXT_SCALE"))
+        if scale:
+            self.context.add_init_script(TEXT_SCALE_JS % scale)
         self._watch(self.context.new_page(), opened=False)
         self.context.on("page", self._watch)  # after the first page: only tabs the site opens
         try:
@@ -151,6 +243,15 @@ class Browser:
             self.blocked_link = True  # a new tab opened only for it stays empty (close_empty_tabs)
         route.abort("blockedbyclient")
 
+    def _refuse(self, route):
+        why = refused(route.request.url, self.rules)
+        if why != "tracker":  # a tracker is dropped in silence, like the hosts of block_hosts
+            url = route.request.url.split("?")[0][:120]
+            self.note(f"refused by the rules of this test run, not a fault of the site ({why}): {url}")
+            if route.request.is_navigation_request():
+                self.blocked_link = True
+        route.abort("blockedbyclient")
+
     def close_empty_tabs(self):
         """Closes the new tabs that only tried to open a blocked host (WebKit cannot even draw them)."""
         if not self.blocked_link:
@@ -175,7 +276,8 @@ class Browser:
         self.pages.append(page)
         page.on("close", lambda p: p in self.pages and self.pages.remove(p))
         page.on("pageerror", lambda e: self.note(f"page error: {e}"))
-        page.on("console", lambda m: m.type == "error" and self.note(f"console error: {m.text}"))
+        # this copy: a request the browser refused on purpose (trackers, the rules of the run) is not the site's error
+        page.on("console", lambda m: m.type == "error" and "ERR_BLOCKED_BY_CLIENT" not in m.text and self.note(f"console error: {m.text}"))
         page.on("response", lambda r: r.status >= 400 and self.note(f"HTTP {r.status} {r.url}"))
         page.on("requestfailed", self._failed)
         if opened:
@@ -183,7 +285,7 @@ class Browser:
 
     def _failed(self, request):
         # A load the page or a navigation cancelled is not a failure; nor is a host blocked on purpose
-        if host_blocked(request.url, self.hosts) or re.search(r"cancel|abort", request.failure or "", re.I):
+        if host_blocked(request.url, self.hosts) or refused(request.url, self.rules) or re.search(r"cancel|abort", request.failure or "", re.I):
             return
         self.note(f"request failed ({request.failure}): {request.url}")
 
@@ -301,6 +403,9 @@ class Browser:
         site = self.home[4:] if self.home.startswith("www.") else self.home
         if not host_blocked(a[0], [site]):  # same check: this host or a subdomain of it
             return {"error": f"url opens pages of the site under test only ({site}); follow its links to go elsewhere"}
+        why = refused(a[0], self.rules)
+        if why:
+            return {"error": f"this address is refused by the rules of this test run ({why})"}
         self.page.goto(a[0], wait_until="domcontentloaded", timeout=30000)
         return None
 

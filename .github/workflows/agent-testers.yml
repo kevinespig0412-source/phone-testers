@@ -10,16 +10,16 @@ on:
     inputs:
       android_personas:
         description: Android personas from personas.json (comma-separated, all = every Android persona, none = skip Android)
-        default: "anna,malik"
+        default: "none"
       ios_personas:
         description: iOS personas from personas.json (comma-separated, all = every iOS persona, none = skip iOS)
-        default: "clara,jonas"
+        default: "none"
       web_personas:
         description: Web personas from personas.json, a phone's browser on web_url (comma-separated, all = every web persona, none = skip the web)
-        default: "none"
+        default: "nina,walter,dana,earl,ruth,sam,priya,hugo"
       web_url:
         description: "Address of the site or web app for the web personas (https://...)"
-        default: ""
+        default: "https://minepost.ai/about?internal=1"
       app_dir:
         description: App folder (where package.json is)
         default: demo-app
@@ -52,7 +52,7 @@ on:
         default: ""
       brief:
         description: Agent brief file
-        default: AGENT_BRIEF.md
+        default: briefs/site.md
       bug_report:
         description: "Bug to reproduce instead of exploring: an issue (owner/repo#123 or its URL) or the steps as text. Agents follow it: read it first"
         default: ""
@@ -64,7 +64,7 @@ on:
         default: ""
       block_hosts:
         description: Hosts the app must not reach during tests (analytics, ads), space-separated
-        default: "app.posthog.com eu.i.posthog.com us.i.posthog.com graph.facebook.com api.mixpanel.com api2.amplitude.com"
+        default: "app.posthog.com eu.i.posthog.com us.i.posthog.com us-assets.i.posthog.com eu-assets.i.posthog.com posthog.com graph.facebook.com connect.facebook.net api.mixpanel.com api2.amplitude.com www.googletagmanager.com googletagmanager.com www.google-analytics.com region1.google-analytics.com google-analytics.com analytics.google.com stats.g.doubleclick.net googleads.g.doubleclick.net td.doubleclick.net doubleclick.net www.googleadservices.com googleadservices.com pagead2.googlesyndication.com googlesyndication.com sentry.io ingest.sentry.io ingest.us.sentry.io browser.sentry-cdn.com js.sentry-cdn.com"
       record_video:
         description: Record each phone's screen (encrypted with the results)
         type: boolean
@@ -102,7 +102,7 @@ jobs:
       ios: ${{ steps.m.outputs.ios }}
       web: ${{ steps.m.outputs.web }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Check setup
         run: |
           test -s results_public.pem || { echo "::error::results_public.pem is missing: run ./setup.sh first"; exit 1; }
@@ -143,8 +143,8 @@ jobs:
       app_commit: ${{ steps.app_source.outputs.commit || github.sha }}
       apk_sha256: ${{ steps.built.outputs.apk_sha256 }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         id: app_source
         if: inputs.source_repo != ''
         with:
@@ -153,13 +153,13 @@ jobs:
           token: ${{ secrets.SOURCE_REPO_TOKEN || github.token }}   # the secret only for a private app repo
           path: src
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: 20 }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with: { distribution: temurin, java-version: "17" }
-      - uses: gradle/actions/setup-gradle@v4   # Gradle cache between runs
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947   # Gradle cache between runs
         with: { cache-read-only: false }
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ~/.npm
           key: npm-android-${{ hashFiles('**/package-lock.json') }}
@@ -187,7 +187,7 @@ jobs:
       - name: Encrypt APK
         env: { ARTIFACT_PASSPHRASE: "${{ secrets.ARTIFACT_PASSPHRASE }}" }
         run: mkdir -p out && openssl enc -aes-256-cbc -pbkdf2 -salt -in app.apk -out out/app.apk.enc -pass env:ARTIFACT_PASSPHRASE
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: { name: app-android, path: out/, retention-days: 3 }
       - name: Restore the workflow's own scripts
         if: always()
@@ -195,7 +195,7 @@ jobs:
       - name: Encrypt build log
         if: always()
         run: bash scripts/encrypt_results.sh build-log-android
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: build-log-android, path: results.enc/, retention-days: 7 }
 
@@ -205,8 +205,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         if: inputs.source_repo != ''
         with:
           repository: ${{ inputs.source_repo }}
@@ -214,13 +214,13 @@ jobs:
           token: ${{ secrets.SOURCE_REPO_TOKEN || github.token }}   # the secret only for a private app repo
           path: src
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: 20 }
-      - uses: actions/setup-java@v4   # Kotlin Multiplatform builds call Gradle from Xcode
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3   # Kotlin Multiplatform builds call Gradle from Xcode
         with: { distribution: temurin, java-version: "17" }
       - name: Latest Xcode
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
             ~/.npm
@@ -240,7 +240,7 @@ jobs:
       - name: Encrypt .app
         env: { ARTIFACT_PASSPHRASE: "${{ secrets.ARTIFACT_PASSPHRASE }}" }
         run: mkdir -p out && openssl enc -aes-256-cbc -pbkdf2 -salt -in app-ios.tgz -out out/app-ios.tgz.enc -pass env:ARTIFACT_PASSPHRASE
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: { name: app-ios, path: out/, retention-days: 3 }
       - name: Restore the workflow's own scripts
         if: always()
@@ -248,7 +248,7 @@ jobs:
       - name: Encrypt build log
         if: always()
         run: bash scripts/encrypt_results.sh build-log-ios
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: build-log-ios, path: results.enc/, retention-days: 7 }
 
@@ -262,14 +262,14 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.android) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }   # no token in .git/config: the agent reads text the app wrote
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: { name: app-android }
       - name: Decrypt APK
         env: { ARTIFACT_PASSPHRASE: "${{ secrets.ARTIFACT_PASSPHRASE }}" }
         run: openssl enc -d -aes-256-cbc -pbkdf2 -in app.apk.enc -out app.apk -pass env:ARTIFACT_PASSPHRASE
-      - run: pip install -q pillow && npm install -g --silent @anthropic-ai/claude-code
+      - run: pip install -q pillow && npm install -g --silent @anthropic-ai/claude-code@2.1.357   # pinned in this copy
       - name: Codex CLI (model codex:<model>)
         if: startsWith(inputs.model, 'codex')
         run: npm install -g --silent @openai/codex@0.174.0   # pinned: permission profiles are in beta
@@ -324,14 +324,14 @@ jobs:
       # in a folder several times (replay_traces, scripts/replay_set.py). Both are pinned.
       - name: Explore-Compile-Replay (replay_path, replay_traces)
         if: inputs.replay_path || inputs.replay_traces != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: pierridotite/explore-compile-replay
           ref: f89aa1343119a0b95d95a9342e558b2d6db847ec
           path: .ecr
           persist-credentials: false
       - if: inputs.replay_path || inputs.replay_traces != ''
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: 22 }
       - name: Maestro (replay_path, replay_traces)
         if: inputs.replay_path || inputs.replay_traces != ''
@@ -350,7 +350,7 @@ jobs:
           sudo ip6tables -I OUTPUT -m owner --gid-owner noinet ! -o lo -j REJECT
 
       - name: Emulator + agent
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ (inputs.replay_traces == '' || inputs.repair != '') && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
           ANTHROPIC_API_KEY: ${{ (inputs.replay_traces == '' || inputs.repair != '') && secrets.ANTHROPIC_API_KEY || '' }}
@@ -366,7 +366,7 @@ jobs:
           LOCALE: ${{ matrix.locale }}
           GEO: ${{ matrix.geo }}
           APP_ID: ${{ inputs.app_id }}
-          BRIEF: ${{ inputs.bug_report != '' && inputs.brief == 'AGENT_BRIEF.md' && 'briefs/reproduce.md' || inputs.brief }}
+          BRIEF: ${{ inputs.bug_report != '' && (inputs.brief == 'AGENT_BRIEF.md' || inputs.brief == 'briefs/site.md') && 'briefs/reproduce.md' || inputs.brief }}
           MODEL: ${{ inputs.model }}
           LLM_BASE_URL: ${{ inputs.llm_base_url }}
           LLM_API_KEY: ${{ (inputs.replay_traces == '' || inputs.repair != '') && secrets.LLM_API_KEY || '' }}
@@ -404,7 +404,7 @@ jobs:
       # Counts, durations, hashes and step ids only: no text of the app, no typed text
       - name: Replays, public (replay_traces)
         if: always() && inputs.replay_traces != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: { name: "replays-${{ matrix.persona }}", path: "results/${{ matrix.persona }}/replays.json", if-no-files-found: ignore, retention-days: 90 }
       # The agent can Write (and the app's build code can write) to the workspace, and this step
       # runs a script by name afterwards: put the trusted scripts and the public key back first.
@@ -414,7 +414,7 @@ jobs:
       - name: Encrypt results
         if: always()
         run: bash scripts/encrypt_results.sh "${{ matrix.persona }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }
 
@@ -428,9 +428,9 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.ios) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }   # no token in .git/config: the agent reads text the app wrote
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: { name: app-ios }
       - name: Decrypt .app
         env: { ARTIFACT_PASSPHRASE: "${{ secrets.ARTIFACT_PASSPHRASE }}" }
@@ -443,7 +443,7 @@ jobs:
         run: |
           bash scripts/ios/install_axe.sh
           python3 -m pip install -q --break-system-packages pillow
-          npm install -g --silent @anthropic-ai/claude-code
+          npm install -g --silent @anthropic-ai/claude-code@2.1.357   # pinned in this copy
       - name: Codex CLI (model codex:<model>)
         if: startsWith(inputs.model, 'codex')
         run: npm install -g --silent @openai/codex@0.174.0   # the version tested with scripts/codex_agent.py
@@ -524,7 +524,7 @@ jobs:
           LOCALE: ${{ matrix.locale }}
           GEO: ${{ matrix.geo }}
           APP_ID: ${{ inputs.app_id }}
-          BRIEF: ${{ inputs.bug_report != '' && inputs.brief == 'AGENT_BRIEF.md' && 'briefs/reproduce.md' || inputs.brief }}
+          BRIEF: ${{ inputs.bug_report != '' && (inputs.brief == 'AGENT_BRIEF.md' || inputs.brief == 'briefs/site.md') && 'briefs/reproduce.md' || inputs.brief }}
           MODEL: ${{ inputs.model }}
           LLM_BASE_URL: ${{ inputs.llm_base_url }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
@@ -547,7 +547,7 @@ jobs:
       - name: Encrypt results
         if: always()
         run: bash scripts/encrypt_results.sh "${{ matrix.persona }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }
 
@@ -565,13 +565,13 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.web) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }   # no token in .git/config: the agent reads text the app wrote
       - name: Tools (Playwright with WebKit and Chromium, Claude Code)
         run: |
           python3 -m pip install -q playwright==1.58.0 pillow
           python3 -m playwright install --with-deps webkit chromium > /dev/null
-          npm install -g --silent @anthropic-ai/claude-code
+          npm install -g --silent @anthropic-ai/claude-code@2.1.357   # pinned in this copy
       - name: Codex CLI (model codex:<model>)
         if: startsWith(inputs.model, 'codex')
         run: npm install -g --silent @openai/codex@0.174.0   # the version tested with scripts/codex_agent.py
@@ -594,10 +594,11 @@ jobs:
       # target of a redirect: /etc/hosts and the firewall close that gap, like on the other runners.
       - name: Block analytics and ad hosts
         env: { HOSTS: "${{ inputs.block_hosts }}" }
+        # This copy: names only, no firewall rule by address. Google's analytics and ad hosts share
+        # addresses with Google services the site under test needs, so a rule by address would break it.
         run: |
           for h in $HOSTS; do
             printf '0.0.0.0 %s\n:: %s\n' "$h" "$h" | sudo tee -a /etc/hosts >/dev/null
-            for ip in $(dig +short A "$h" @8.8.8.8 | grep -E '^[0-9.]+$'); do sudo iptables -I OUTPUT -d "$ip" -j REJECT; done
           done
 
       - name: Bug report to reproduce
@@ -623,11 +624,12 @@ jobs:
           THEME: ${{ matrix.theme }}
           INCREASE_CONTRAST: ${{ matrix.increase_contrast }}
           REDUCE_MOTION: ${{ matrix.reduce_motion }}
+          TEXT_SCALE: ${{ matrix.text_scale }}   # this copy: large text, an approximation (scripts/web/browser.py)
           COLOR_FILTER: ${{ matrix.color_filter }}
           LOCALE: ${{ matrix.locale }}
           GEO: ${{ matrix.geo }}
           WEB_URL: ${{ inputs.web_url }}
-          BRIEF: ${{ inputs.bug_report != '' && inputs.brief == 'AGENT_BRIEF.md' && 'briefs/reproduce.md' || inputs.brief }}
+          BRIEF: ${{ inputs.bug_report != '' && (inputs.brief == 'AGENT_BRIEF.md' || inputs.brief == 'briefs/site.md') && 'briefs/reproduce.md' || inputs.brief }}
           MODEL: ${{ inputs.model }}
           LLM_BASE_URL: ${{ inputs.llm_base_url }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
@@ -648,6 +650,6 @@ jobs:
       - name: Encrypt results
         if: always()
         run: bash scripts/encrypt_results.sh "${{ matrix.persona }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }

@@ -54,7 +54,9 @@ for pid in wanted:
             )
     if platform == "web":  # a mobile browser: Playwright device profile, see scripts/web/browser.py
         row.update({"emulate": d.get("emulate", "iPhone 15"), "device": d.get("name", d.get("emulate", "iPhone 15")),
-                    "reduce_motion": "true" if d.get("reduce_motion") else "false"})
+                    "reduce_motion": "true" if d.get("reduce_motion") else "false",
+                    # this copy only: large text, an approximation made by scripts/web/browser.py
+                    "text_scale": str(d.get("text_scale", ""))})
     elif platform == "ios":
         row.update({"simulator": d.get("simulator", "iPhone 16"), "ios": str(d.get("ios", "18")),
                     "text_size": d.get("text_size", "large"),

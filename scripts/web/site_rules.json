@@ -1,0 +1,33 @@
+{
+  "_about": "Rules the test browser enforces by itself (scripts/web/browser.py). The testers stay signed out and send nothing.",
+  "internal_mark": { "hosts": ["minepost.ai"], "key": "mp_internal" },
+  "refuse_hosts": [
+    "identitytoolkit.googleapis.com",
+    "securetoken.googleapis.com",
+    "accounts.google.com",
+    "chole-mining.firebaseapp.com"
+  ],
+  "refuse_paths": [
+    { "host": "minepost.ai", "prefix": "/__/auth", "why": "sign-in is off for this run" },
+    { "host": "minepost.ai", "prefix": "/unsubscribe", "why": "email settings are off for this run" },
+    { "host": "minepost.ai", "prefix": "/resubscribe", "why": "email settings are off for this run" }
+  ],
+  "read_only_hosts": [
+    {
+      "host": "cloudfunctions.net",
+      "allow": "(get|search)[A-Z][A-Za-z]*|siteIcon|renderForCrawler",
+      "refuse": ["getFeedbackUploadUrl"],
+      "why": "accounts, forms, chat and saved records are off for this run"
+    },
+    { "host": "run.app", "allow": "(?!)", "why": "chat is off for this run" }
+  ],
+  "tracker_urls": [
+    "www.google.com/pagead",
+    "www.google.com/ccm",
+    "www.google.com/ads",
+    "www.google.com/measurement",
+    "google.com/pagead",
+    "www.google.ca/pagead",
+    "www.google.ca/ads"
+  ]
+}

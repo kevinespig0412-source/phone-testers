@@ -24,7 +24,7 @@ AGENT_SYSTEM_PROMPT=$(cat "$(dirname "${BASH_SOURCE[0]}")/../SYSTEM_PROMPT.md") 
 # and the 400 turns still stop them.
 AGENT_BUDGET=${MAX_BUDGET_USD:-}
 if [ -z "$AGENT_BUDGET" ] && [ -z "${LLM_BASE_URL:-}" ]; then
-  AGENT_BUDGET=3
+  AGENT_BUDGET=1   # this copy: US$1 per tester (the template uses 3)
   # The demo app has two screens: a first run, or a run that scores the testers, must stay cheap
   case "${APP_ID:-} ${MODEL:-sonnet}" in "com.example.tinytodo sonnet" | "com.example.tinytodo haiku") AGENT_BUDGET=0.40 ;; esac
 fi
