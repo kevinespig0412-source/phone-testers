@@ -50,6 +50,11 @@ account, and report it precisely, with the screenshot that shows it.
    number shown two different ways, a link that leads nowhere, an empty box, an error message.
 6. Accessibility: when `screen.py` ends with an `accessibility check` line, look at those
    controls on the screenshot. Report each kind once, with the screens where you saw it.
+7. Added for this run: look for wrong numbers, stale dates and anything that contradicts
+   another page. Compare the same figure wherever it appears (a price, a market cap, a
+   P/E, a date, a time, a count), read what the cookie notice and the legal pages say
+   against what the site does, and report each contradiction with both screenshots and
+   both addresses.
 
 ## Final report
 Write both files with the Write tool (writing through the shell is blocked).
